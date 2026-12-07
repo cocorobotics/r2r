@@ -4,6 +4,7 @@ use std::{
     fmt::Debug,
     marker::PhantomData,
     sync::{Mutex, Once, Weak},
+    time::Duration,
 };
 
 use crate::{error::*, msg_types::*, qos::QosProfile};
@@ -58,6 +59,19 @@ impl Publisher_ {
 
         if result == RCL_RET_OK as i32 {
             Ok(inter_process_subscription_count)
+        } else {
+            Err(Error::from_rcl_error(result))
+        }
+    }
+
+    fn wait_for_all_acked(&self, timeout: Duration) -> Result<()> {
+        let timeout_ns = i64::try_from(timeout.as_nanos()).unwrap_or(i64::MAX);
+        let result = unsafe {
+            rcl_publisher_wait_for_all_acked(&self.handle as *const rcl_publisher_t, timeout_ns)
+        };
+
+        if result == RCL_RET_OK as i32 {
+            Ok(())
         } else {
             Err(Error::from_rcl_error(result))
         }
@@ -254,6 +268,16 @@ impl PublisherUntyped {
 
         Ok(receiver.map_err(|_| Error::RCL_RET_CLIENT_INVALID))
     }
+
+    /// Blocks until every matched subscriber has acknowledged all published
+    /// messages, or `timeout` passes (`Error::RCL_RET_TIMEOUT`). Only reliable
+    /// publishers get acknowledgements.
+    pub fn wait_for_all_acked(&self, timeout: Duration) -> Result<()> {
+        self.handle
+            .upgrade()
+            .ok_or(Error::RCL_RET_PUBLISHER_INVALID)?
+            .wait_for_all_acked(timeout)
+    }
 }
 
 impl<T: 'static> Publisher<T>
@@ -410,5 +434,15 @@ where
             .push(sender);
 
         Ok(receiver.map_err(|_| Error::RCL_RET_CLIENT_INVALID))
+    }
+
+    /// Blocks until every matched subscriber has acknowledged all published
+    /// messages, or `timeout` passes (`Error::RCL_RET_TIMEOUT`). Only reliable
+    /// publishers get acknowledgements.
+    pub fn wait_for_all_acked(&self, timeout: Duration) -> Result<()> {
+        self.handle
+            .upgrade()
+            .ok_or(Error::RCL_RET_PUBLISHER_INVALID)?
+            .wait_for_all_acked(timeout)
     }
 }

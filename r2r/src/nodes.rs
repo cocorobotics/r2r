@@ -1402,6 +1402,21 @@ impl Node {
         Ok(res)
     }
 
+    /// Number of subscriptions on `topic_name` (a fully qualified name) the
+    /// node currently knows about from discovery, across all processes.
+    pub fn count_subscribers(&self, topic_name: &str) -> Result<usize> {
+        let topic_c_string =
+            CString::new(topic_name).map_err(|_| Error::RCL_RET_INVALID_ARGUMENT)?;
+        let mut count = 0;
+        let result = unsafe {
+            rcl_count_subscribers(self.node_handle.as_ref(), topic_c_string.as_ptr(), &mut count)
+        };
+        if result != RCL_RET_OK as i32 {
+            return Err(Error::from_rcl_error(result));
+        }
+        Ok(count)
+    }
+
     pub fn get_publishers_info_by_topic(
         &self, topic_name: &str, no_mangle: bool,
     ) -> Result<Vec<TopicEndpointInfo>> {
