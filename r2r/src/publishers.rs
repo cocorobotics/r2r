@@ -64,16 +64,16 @@ impl Publisher_ {
         }
     }
 
-    fn wait_for_all_acked(&self, timeout: Duration) -> Result<()> {
+    fn wait_for_all_acked(&self, timeout: Duration) -> Result<bool> {
         let timeout_ns = i64::try_from(timeout.as_nanos()).unwrap_or(i64::MAX);
         let result = unsafe {
             rcl_publisher_wait_for_all_acked(&self.handle as *const rcl_publisher_t, timeout_ns)
         };
 
-        if result == RCL_RET_OK as i32 {
-            Ok(())
-        } else {
-            Err(Error::from_rcl_error(result))
+        match result as u32 {
+            RCL_RET_OK => Ok(true),
+            RCL_RET_TIMEOUT => Ok(false),
+            _ => Err(Error::from_rcl_error(result)),
         }
     }
 
@@ -270,9 +270,9 @@ impl PublisherUntyped {
     }
 
     /// Blocks until every matched subscriber has acknowledged all published
-    /// messages, or `timeout` passes (`Error::RCL_RET_TIMEOUT`). Only reliable
+    /// messages (`Ok(true)`), or `timeout` passes (`Ok(false)`). Only reliable
     /// publishers get acknowledgements.
-    pub fn wait_for_all_acked(&self, timeout: Duration) -> Result<()> {
+    pub fn wait_for_all_acked(&self, timeout: Duration) -> Result<bool> {
         self.handle
             .upgrade()
             .ok_or(Error::RCL_RET_PUBLISHER_INVALID)?
@@ -437,9 +437,9 @@ where
     }
 
     /// Blocks until every matched subscriber has acknowledged all published
-    /// messages, or `timeout` passes (`Error::RCL_RET_TIMEOUT`). Only reliable
+    /// messages (`Ok(true)`), or `timeout` passes (`Ok(false)`). Only reliable
     /// publishers get acknowledgements.
-    pub fn wait_for_all_acked(&self, timeout: Duration) -> Result<()> {
+    pub fn wait_for_all_acked(&self, timeout: Duration) -> Result<bool> {
         self.handle
             .upgrade()
             .ok_or(Error::RCL_RET_PUBLISHER_INVALID)?
