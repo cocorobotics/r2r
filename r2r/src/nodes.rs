@@ -1402,6 +1402,40 @@ impl Node {
         Ok(res)
     }
 
+    /// Number of subscriptions on `topic_name` the node currently knows about
+    /// from discovery, across all processes. Relative and `~` names are
+    /// expanded against this node's name and namespace, as in rclcpp.
+    pub fn count_subscribers(&self, topic_name: &str) -> Result<usize> {
+        let topic_c_string =
+            CString::new(topic_name).map_err(|_| Error::RCL_RET_INVALID_ARGUMENT)?;
+        let allocator = unsafe { rcutils_get_default_allocator() };
+        let mut expanded: *mut std::os::raw::c_char = std::ptr::null_mut();
+        let result = unsafe {
+            rcl_node_resolve_name(
+                self.node_handle.as_ref(),
+                topic_c_string.as_ptr(),
+                allocator,
+                false, // not a service
+                true,  // only expand, no remapping
+                &mut expanded,
+            )
+        };
+        if result != RCL_RET_OK as i32 {
+            return Err(Error::from_rcl_error(result));
+        }
+
+        let mut count = 0;
+        let result =
+            unsafe { rcl_count_subscribers(self.node_handle.as_ref(), expanded, &mut count) };
+        unsafe {
+            allocator.deallocate.unwrap()(expanded as *mut std::os::raw::c_void, allocator.state)
+        };
+        if result != RCL_RET_OK as i32 {
+            return Err(Error::from_rcl_error(result));
+        }
+        Ok(count)
+    }
+
     pub fn get_publishers_info_by_topic(
         &self, topic_name: &str, no_mangle: bool,
     ) -> Result<Vec<TopicEndpointInfo>> {
